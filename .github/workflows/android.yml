@@ -1,0 +1,44 @@
+name: Build Android APK (REGULAR)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install
+        run: npm ci
+      - name: Check web files
+        run: test -f www/index.html && grep -q "zxScan" www/index.html
+      - name: Sync web files into Android
+        run: npx cap sync android
+      - name: Build debug APK
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - name: Name the APK
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          echo "VER=$VER" >> $GITHUB_ENV
+          cp android/app/build/outputs/apk/debug/app-debug.apk "RecipeGuide-REGULAR-v$VER.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RecipeGuide-REGULAR-v${{ env.VER }}
+          path: RecipeGuide-REGULAR-v*.apk
+          retention-days: 14
+      - name: Publish download link (GitHub Release)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VER }}-build${{ github.run_number }}
+          name: Recipe Guide REGULAR v${{ env.VER }} (build ${{ github.run_number }})
+          files: RecipeGuide-REGULAR-v*.apk
